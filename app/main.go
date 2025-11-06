@@ -13,7 +13,7 @@ func handleConnection(conn net.Conn) {
 
 	reader := bufio.NewReader(conn)
 
-	// Read the request line (first line)
+	// Read the first request line
 	requestLine, err := reader.ReadString('\n')
 	if err != nil {
 		return
@@ -26,30 +26,40 @@ func handleConnection(conn net.Conn) {
 	if len(parts) < 3 {
 		return
 	}
+
 	path := parts[1]
 	fmt.Println("➡️ Path:", path)
 
-	// Skip headers (until a blank line)
+	// Skip headers
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			break
 		}
 		if line == "\r\n" {
-			break // end of headers
+			break
 		}
 	}
 
-	// Respond depending on path
 	var response string
-	if path == "/" {
+
+	// Handle /echo/{str}
+	if strings.HasPrefix(path, "/echo/") {
+		echoStr := strings.TrimPrefix(path, "/echo/")
+		body := echoStr
+		contentLength := len(body)
+		response = fmt.Sprintf(
+			"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s",
+			contentLength, body,
+		)
+	} else if path == "/" {
 		response = "HTTP/1.1 200 OK\r\n\r\n"
 	} else {
 		response = "HTTP/1.1 404 Not Found\r\n\r\n"
 	}
 
 	conn.Write([]byte(response))
-	fmt.Println("📤 Sent:", strings.TrimSpace(response))
+	fmt.Println("📤 Sent response for", path)
 }
 
 func main() {
@@ -65,6 +75,7 @@ func main() {
 	for {
 		conn, err := l.Accept()
 		if err != nil {
+			fmt.Println("Accept error:", err)
 			continue
 		}
 		go handleConnection(conn)
