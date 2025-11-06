@@ -13,7 +13,7 @@ func handleConnection(conn net.Conn) {
 
 	reader := bufio.NewReader(conn)
 
-	// Read the first request line
+	// 1️⃣ Read the request line
 	requestLine, err := reader.ReadString('\n')
 	if err != nil {
 		return
@@ -26,40 +26,54 @@ func handleConnection(conn net.Conn) {
 	if len(parts) < 3 {
 		return
 	}
-
 	path := parts[1]
-	fmt.Println("➡️ Path:", path)
 
-	// Skip headers
+	// 2️⃣ Read headers, extract User-Agent if present
+	var userAgent string
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			break
 		}
-		if line == "\r\n" {
-			break
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
+			break // blank line → end of headers
+		}
+
+		if strings.HasPrefix(strings.ToLower(line), "user-agent:") {
+			userAgent = strings.TrimSpace(strings.TrimPrefix(line, "User-Agent:"))
+			fmt.Println("🧠 User-Agent found:", userAgent)
 		}
 	}
 
+	// 3️⃣ Decide response based on path
 	var response string
 
-	// Handle /echo/{str}
-	if strings.HasPrefix(path, "/echo/") {
-		echoStr := strings.TrimPrefix(path, "/echo/")
-		body := echoStr
-		contentLength := len(body)
+	switch {
+	case strings.HasPrefix(path, "/echo/"):
+		body := strings.TrimPrefix(path, "/echo/")
 		response = fmt.Sprintf(
 			"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s",
-			contentLength, body,
+			len(body), body,
 		)
-	} else if path == "/" {
+
+	case path == "/user-agent":
+		body := userAgent
+		response = fmt.Sprintf(
+			"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s",
+			len(body), body,
+		)
+
+	case path == "/":
 		response = "HTTP/1.1 200 OK\r\n\r\n"
-	} else {
+
+	default:
 		response = "HTTP/1.1 404 Not Found\r\n\r\n"
 	}
 
+	// 4️⃣ Send response
 	conn.Write([]byte(response))
-	fmt.Println("📤 Sent response for", path)
+	fmt.Println("📤 Sent response for path:", path)
 }
 
 func main() {
@@ -75,7 +89,6 @@ func main() {
 	for {
 		conn, err := l.Accept()
 		if err != nil {
-			fmt.Println("Accept error:", err)
 			continue
 		}
 		go handleConnection(conn)
